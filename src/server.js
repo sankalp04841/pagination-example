@@ -3,6 +3,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
 const productsRouter = require('./routes/products');
+const cors = require('cors');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -13,7 +14,10 @@ if (!MONGODB_URI) {
   process.exit(1);
 }
 
-// Middleware
+app.use(cors({
+  origin: 'https://pagination-example-sigma.vercel.app'
+}));
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
