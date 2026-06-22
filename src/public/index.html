@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Product Catalog - Cursor Pagination & Snapshot Consistency</title>
+  
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --border-color: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      padding: 2rem;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 1.5rem;
+    }
+
+    h1 {
+      font-size: 2.25rem;
+      font-weight: 700;
+      margin-bottom: 0.5rem;
+      color: var(--text-main);
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1rem;
+    }
+
+    .panel {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.5rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    label {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    select {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      padding: 0.625rem 2rem 0.625rem 1rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+      background-repeat: no-repeat;
+      background-position: right 0.75rem center;
+      background-size: 1rem;
+    }
+
+    select:focus {
+      border-color: var(--primary);
+    }
+
+    .btn {
+      padding: 0.625rem 1.25rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background-color: transparent;
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+    }
+
+    .btn-secondary:hover {
+      background-color: rgba(255, 255, 255, 0.05);
+      border-color: var(--text-muted);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .meta-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-width: 250px;
+    }
+
+    .meta-item {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+    }
+
+    .meta-label {
+      color: var(--text-muted);
+    }
+
+    .meta-value {
+      font-family: monospace;
+      font-weight: 600;
+      color: var(--success);
+    }
+
+    .meta-value.snapshot {
+      color: var(--warning);
+    }
+
+    /* Table styles */
+    .table-container {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 2rem;
+      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    th {
+      background-color: rgba(255, 255, 255, 0.02);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background-color: rgba(255, 255, 255, 0.01);
+    }
+
+    .td-id {
+      font-family: monospace;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .td-price {
+      font-family: monospace;
+      font-weight: 600;
+      color: var(--success);
+    }
+
+    .td-date {
+      font-family: monospace;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .loading-spinner {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 3rem;
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      gap: 0.5rem;
+    }
+
+    .empty-state {
+      padding: 4rem;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .footer-actions {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 4rem;
+    }
+
+    .load-more-btn {
+      width: 200px;
+      height: 48px;
+    }
+
+    .error-banner {
+      background-color: rgba(239, 68, 68, 0.15);
+      border: 1px solid var(--danger);
+      color: #fca5a5;
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 1.5rem;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- React code -->
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const CATEGORIES = [
+      'Electronics',
+      'Apparel',
+      'Home & Kitchen',
+      'Books',
+      'Beauty & Personal Care',
+      'Sports & Outdoors',
+      'Toys & Games',
+      'Automotive',
+      'Grocery',
+      'Tools & Home Improvement'
+    ];
+
+    function App() {
+      const [products, setProducts] = useState([]);
+      const [category, setCategory] = useState('');
+      const [snapshotTime, setSnapshotTime] = useState('');
+      const [nextCursor, setNextCursor] = useState(null);
+      const [hasNextPage, setHasNextPage] = useState(false);
+      const [totalCount, setTotalCount] = useState(0);
+      const [loading, setLoading] = useState(false);
+      const [loadingMore, setLoadingMore] = useState(false);
+      const [error, setError] = useState(null);
+
+      // Fetch products (Initial Load)
+      const fetchInitialProducts = async (selectedCategory) => {
+        setLoading(true);
+        setError(null);
+        try {
+          let url = '/products?limit=20';
+          if (selectedCategory) {
+            url += `&category=${encodeURIComponent(selectedCategory)}`;
+          }
+
+          const response = await fetch(url);
+          if (!response.ok) {
+            const errData = await response.json();
+            throw new Error(errData.message || 'Failed to fetch products');
+          }
+
+          const data = await response.json();
+          setProducts(data.products);
+          setSnapshotTime(data.snapshotTime);
+          setNextCursor(data.nextCursor);
+          setHasNextPage(data.hasNextPage);
+          setTotalCount(data.count);
+        } catch (err) {
+          console.error(err);
+          setError(err.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      // Fetch more products (Load More)
+      const fetchNextPage = async () => {
+        if (!nextCursor || loadingMore) return;
+        setLoadingMore(true);
+        setError(null);
+        try {
+          let url = `/products?limit=20&snapshotTime=${encodeURIComponent(snapshotTime)}&cursorUpdatedAt=${encodeURIComponent(nextCursor.updatedAt)}&cursorId=${encodeURIComponent(nextCursor._id)}`;
+          if (category) {
+            url += `&category=${encodeURIComponent(category)}`;
+          }
+
+          const response = await fetch(url);
+          if (!response.ok) {
+            const errData = await response.json();
+            throw new Error(errData.message || 'Failed to load next page');
+          }
+
+          const data = await response.json();
+          // Append new products
+          setProducts(prev => [...prev, ...data.products]);
+          setNextCursor(data.nextCursor);
+          setHasNextPage(data.hasNextPage);
+          setTotalCount(data.count);
+        } catch (err) {
+          console.error(err);
+          setError(err.message);
+        } finally {
+          setLoadingMore(false);
+        }
+      };
+
+      // Handle category change
+      const handleCategoryChange = (e) => {
+        const val = e.target.value;
+        setCategory(val);
+        setProducts([]);
+        setSnapshotTime('');
+        setNextCursor(null);
+        setHasNextPage(false);
+        setTotalCount(0);
+        fetchInitialProducts(val);
+      };
+
+      // Reset the session to get the latest snapshotTime and products
+      const handleResetSession = () => {
+        setProducts([]);
+        setSnapshotTime('');
+        setNextCursor(null);
+        setHasNextPage(false);
+        setTotalCount(0);
+        fetchInitialProducts(category);
+      };
+
+      // Trigger initial load on mount
+      useEffect(() => {
+        fetchInitialProducts('');
+      }, []);
+
+      return (
+        <div class="container">
+          <header>
+            <h1>Product Catalog</h1>
+            <p class="subtitle">Demonstration of Real-Time High-Performance Cursor Pagination with Snapshot Consistency in MongoDB</p>
+          </header>
+
+          {error && (
+            <div class="error-banner">
+              <strong>Error:</strong> {error}
+            </div>
+          )}
+
+          <div class="panel">
+            <div class="controls">
+              <div class="form-group">
+                <label for="category">Category Filter</label>
+                <select id="category" value={category} onChange={handleCategoryChange} disabled={loading}>
+                  <option value="">All Categories</option>
+                  {CATEGORIES.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div class="form-group" style={{ alignSelf: 'flex-end' }}>
+                <button 
+                  class="btn btn-secondary" 
+                  onClick={handleResetSession}
+                  disabled={loading || loadingMore}
+                >
+                  Reset Session / Refresh
+                </button>
+              </div>
+            </div>
+
+            <div class="meta-box">
+              <div class="meta-item">
+                <span class="meta-label">Snapshot Time:</span>
+                <span class="meta-value snapshot">{snapshotTime ? new Date(snapshotTime).toLocaleString() : 'Generating...'}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Total in Session:</span>
+                <span class="meta-value">{totalCount.toLocaleString()}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Loaded Count:</span>
+                <span class="meta-value">{products.length.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-container">
+            {loading ? (
+              <div class="loading-spinner">
+                <span>Loading products from database...</span>
+              </div>
+            ) : products.length === 0 ? (
+              <div class="empty-state">
+                <p>No products found matching the criteria.</p>
+              </div>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Product ID</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Last Updated (updatedAt)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((product) => (
+                    <tr key={product._id}>
+                      <td class="td-id">{product._id}</td>
+                      <td>{product.name}</td>
+                      <td>{product.category}</td>
+                      <td class="td-price">${product.price.toFixed(2)}</td>
+                      <td class="td-date">{product.updatedAt}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {hasNextPage && (
+            <div class="footer-actions">
+              <button 
+                class="btn btn-primary load-more-btn"
+                onClick={fetchNextPage}
+                disabled={loadingMore}
+              >
+                {loadingMore ? 'Loading...' : 'Load More Products'}
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
